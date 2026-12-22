@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 API_URL = "https://api.github.com"
@@ -267,62 +268,137 @@ def build_readme(user: dict, all_time_commits: int, package_count: int, now: dat
 
     updated = f"{now.day} {now:%b %Y, %H:%M:%S} UTC"
 
+    name = escape(display_name(user))
+    login = escape(user.get("login", LOGIN))
+    joined = joined_ago(user.get("createdAt", ""), now)
+    license_text = escape(preferred_license)
+    license_label = license_text if license_text.endswith("License") else f"{license_text} license"
+
+    language_colors = {
+        "Python": "🟦",
+        "TypeScript": "🟦",
+        "JavaScript": "🟨",
+        "HTML": "🟧",
+        "Java": "🟫",
+        "CSS": "🟪",
+        "Kotlin": "🟪",
+        "Shell": "🟩",
+        "Vue": "🟩",
+        "SCSS": "🟪",
+        "Rust": "🟧",
+        "Go": "🟦",
+        "C": "🟦",
+        "C++": "🟦",
+        "C#": "🟩",
+        "Ruby": "🟥",
+        "PHP": "🟪",
+        "Swift": "🟧",
+        "Dart": "🟦",
+        "R": "🟦",
+        "Lua": "🟦",
+    }
+
+    bar_cells = 20
     language_rows = []
     for language, size in top_languages:
         share = (size / visible_language_bytes * 100) if visible_language_bytes else 0
-        language_rows.append(f"| {language} | {format_bytes(size)} | {share:.2f}% |")
+        marker = language_colors.get(language, "🟦")
+        filled = max(1, int(share * bar_cells / 100 + 0.5)) if share > 0 else 0
+        filled = min(filled, bar_cells)
+        bar = f"{marker * filled}{'⬜' * (bar_cells - filled)}"
+        language_rows.append(
+            f"<tr><td><b>{escape(language)}</b></td>"
+            f"<td>{bar}</td>"
+            f"<td align=\"right\"><b>{share:.2f}%</b><br><sub>{format_bytes(size)}</sub></td></tr>"
+        )
+
+    activity_rows = [
+        f"⚡ <b>{activity_commits}</b> Commits",
+        f"👀 <b>{reviews}</b> Pull requests reviewed",
+        f"🔀 <b>{pull_requests}</b> Pull requests opened",
+        f"❗ <b>{issues}</b> Issues opened",
+        f"💬 <b>{issue_comments}</b> Issue comments",
+    ]
+    community_rows = [
+        f"🏢 Member of <b>{organizations}</b> {plural(organizations, 'organization')}",
+        f"➕ Following <b>{following}</b> {plural(following, 'user')}",
+        f"💖 Sponsoring <b>{sponsoring}</b> {plural(sponsoring, 'repository', 'repositories')}",
+        f"⭐ Starred <b>{starred}</b> {plural(starred, 'repository', 'repositories')}",
+        f"👁️ Watching <b>{watching}</b> {plural(watching, 'repository', 'repositories')}",
+    ]
+    repository_rows = [
+        f"📄 Prefers <b>{license_label}</b>",
+        f"🏷️ <b>{releases}</b> {plural(releases, 'Release')}",
+        f"📦 <b>{package_count}</b> {plural(package_count, 'Package')}",
+        f"💾 <b>{disk_usage}</b> used",
+        f"💖 <b>{sponsors}</b> {plural(sponsors, 'Sponsor')}",
+        f"🌟 <b>{stargazers}</b> {plural(stargazers, 'Stargazer')}",
+        f"🍴 <b>{forkers}</b> {plural(forkers, 'Forker')}",
+        f"👁️ <b>{watchers}</b> {plural(watchers, 'Watcher')}",
+        f"🌐 <b>{len(unique_languages)}</b> {plural(len(unique_languages), 'Language')}",
+    ]
 
     lines = [
-        f"# {display_name(user)}",
+        "<p align=\"center\">",
+        f"  <img src=\"https://github.com/{login}.png?size=200\" width=\"96\" height=\"96\" alt=\"{name}\">",
+        "</p>",
         "",
-        f"**@{user.get('login', LOGIN)}** · Joined GitHub {joined_ago(user.get('createdAt', ''), now)}  ",
-        f"Followed by **{followers}** {plural(followers, 'user')} · Contributed to **{contributed_to}** {plural(contributed_to, 'repository', 'repositories')}",
+        f"<h1 align=\"center\">{name}</h1>",
         "",
-        "## Activity",
+        "<p align=\"center\">",
+        f"  <code>@{login}</code> · Joined GitHub {joined}<br>",
+        f"  Followed by <b>{followers}</b> {plural(followers, 'user')} · Contributed to <b>{contributed_to}</b> {plural(contributed_to, 'repository', 'repositories')}",
+        "</p>",
         "",
-        "| Metric | Count |",
-        "| --- | ---: |",
-        f"| Commits | {activity_commits} |",
-        f"| Pull requests reviewed | {reviews} |",
-        f"| Pull requests opened | {pull_requests} |",
-        f"| Issues opened | {issues} |",
-        f"| Issue comments | {issue_comments} |",
+        "<table>",
+        "<tr>",
+        "<td valign=\"top\" width=\"50%\">",
         "",
-        "## Community stats",
+        "<h3>📈 Activity</h3>",
         "",
-        "| Metric | Count |",
-        "| --- | ---: |",
-        f"| Organizations | {organizations} |",
-        f"| Following | {following} |",
-        f"| Sponsoring repositories | {sponsoring} |",
-        f"| Starred repositories | {starred} |",
-        f"| Watching repositories | {watching} |",
+        "<br>".join(activity_rows),
         "",
-        "## Repositories",
+        "</td>",
+        "<td valign=\"top\" width=\"50%\">",
         "",
-        "| Metric | Value |",
-        "| --- | ---: |",
-        f"| Repositories | {repo_count} |",
-        f"| Preferred license | {preferred_license} |",
-        f"| Releases | {releases} |",
-        f"| Packages | {package_count} |",
-        f"| Disk usage | {disk_usage} |",
-        f"| Sponsors | {sponsors} |",
-        f"| Stargazers | {stargazers} |",
-        f"| Forkers | {forkers} |",
-        f"| Watchers | {watchers} |",
-        f"| Languages | {len(unique_languages)} |",
+        "<h3>👥 Community stats</h3>",
         "",
-        "## Most used languages",
+        "<br>".join(community_rows),
         "",
-        "| Language | Size | Share |",
-        "| --- | ---: | ---: |",
+        "</td>",
+        "</tr>",
+        "</table>",
+        "",
+        "<h3>📦 " + f"{repo_count} " + plural(repo_count, "Repository", "Repositories") + "</h3>",
+        "",
+        "<table>",
+        "<tr>",
+        f"<td>{repository_rows[0]}</td>",
+        f"<td>{repository_rows[1]}</td>",
+        f"<td>{repository_rows[2]}</td>",
+        "</tr>",
+        "<tr>",
+        f"<td>{repository_rows[3]}</td>",
+        f"<td>{repository_rows[4]}</td>",
+        f"<td>{repository_rows[5]}</td>",
+        "</tr>",
+        "<tr>",
+        f"<td>{repository_rows[6]}</td>",
+        f"<td>{repository_rows[7]}</td>",
+        f"<td>{repository_rows[8]}</td>",
+        "</tr>",
+        "</table>",
+        "",
+        f"<h3>🧠 Most used languages</h3>",
+        "",
+        "<table>",
         *language_rows,
+        "</table>",
         "",
-        "---",
-        "",
-        "_These metrics include private contributions._  ",
-        f"_Last updated {updated} · [generated automatically](https://github.com/{user.get('login', LOGIN)}/{user.get('login', LOGIN)}/actions/workflows/metrics.yml)._",
+        "<p align=\"right\">",
+        "  <sub><i>These metrics include private contributions.</i><br>",
+        f"  <i>Last updated {updated} · <a href=\"https://github.com/{login}/{login}/actions/workflows/metrics.yml\">generated automatically</a></i></sub>",
+        "</p>",
         "",
     ]
     return "\n".join(lines)
